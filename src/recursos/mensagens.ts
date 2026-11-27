@@ -4,8 +4,8 @@ import type { Pagina } from "./monitoramentos-judiciais.js";
 /** O resultado do envio: a mensagem e o saldo depois dela. */
 export interface EnvioDeMensagem {
   /**
-   * `id`, `canal`, `para` (mascarado), `status` (`aceita` | `falhou` | `processando`), `erro`, `preco`...
-   * No WhatsApp, Messenger e Instagram tambem `direcao`, `conexao` (o `id` do numero, da pagina
+   * `id`, `canal`, `para` (mascarado), `status` (veja `StatusDeMensagem`), `erro`, `preco`...
+   * No SMS tambem `entregue_em`. No WhatsApp, Messenger e Instagram tambem `direcao`, `conexao` (o `id` do numero, da pagina
    * ou do perfil por onde saiu ou chegou, que e o `de` da resposta), `entregue_em` e `lida_em`.
    */
   readonly mensagem: Record<string, unknown>;
@@ -21,6 +21,20 @@ export interface ModeloDeMensagem {
   /** Os `{{1}}`, `{{2}}`... do corpo, em ordem. */
   parametros?: string[];
 }
+
+/**
+ * O status de uma mensagem. `nao_entregue` (so no SMS) saiu e foi cobrada, mas a operadora
+ * avisou que nao chegou; `falhou` nao saiu e foi devolvida.
+ */
+export type StatusDeMensagem =
+  | "processando"
+  | "aceita"
+  | "enviada"
+  | "entregue"
+  | "nao_entregue"
+  | "lida"
+  | "recebida"
+  | "falhou";
 
 /** Os canais de mensagem. */
 export type CanalDeMensagem = "sms" | "whatsapp" | "messenger" | "instagram";
@@ -40,8 +54,11 @@ export type EtiquetaDeMensagem = "atendimento_humano";
  * No SMS o texto sai no alfabeto padrao das operadoras: acento sai antes do envio, e
  * emoji recusa a mensagem (`EntradaInvalida`, codigo `texto_invalido`), sem cobrar.
  *
- * `aceita` quer dizer que saiu para a operadora, nao que chegou no aparelho. O aviso
- * chega pelos webhooks `mensagem.aceita` e `mensagem.falhou`.
+ * `aceita` quer dizer que saiu para a operadora, nao que chegou no aparelho. No SMS a
+ * operadora confirma depois: `entregue` (webhook `mensagem.entregue`, com `entregue_em`) ou
+ * `nao_entregue` (webhook `mensagem.nao_entregue`), que CONTINUA COBRADA porque o envio
+ * aconteceu. `falhou` (webhook `mensagem.falhou`) e sempre o que nao saiu, com o valor
+ * devolvido.
  */
 export class Mensagens {
   constructor(private readonly t: Transporte) {}

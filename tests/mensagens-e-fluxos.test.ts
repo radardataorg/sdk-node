@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Conflito, EntradaInvalida, ErroDoServidor, FalhaDeRede, RadarData, SaldoInsuficiente } from "../src/index.js";
+import { Conflito, EntradaInvalida, ErroDoServidor, FalhaDeRede, RadarData, SaldoInsuficiente, type StatusDeMensagem } from "../src/index.js";
 import { createHmac } from "node:crypto";
 
 /**
@@ -82,6 +82,18 @@ describe("mensagens", () => {
     expect(pagina.meta.total).toBe(51);
     expect(chamadas[1]!.url).toBe(`https://api.exemplo/api/v2/mensagens/${ACEITA.id}`);
     expect(uma.texto).toBe("oi");
+  });
+
+  it("SMS nao entregue vem com status proprio, sem erro: cobrada, nao devolvida (D-0133)", async () => {
+    const naoEntregue = { ...ACEITA, status: "nao_entregue", entregue_em: null };
+    const { radar } = falso([json({ data: naoEntregue })]);
+
+    const uma = await radar.mensagens.obter(ACEITA.id);
+    const status: StatusDeMensagem = uma.status as StatusDeMensagem;
+
+    expect(status).toBe("nao_entregue");
+    expect(uma.erro).toBeNull();
+    expect(uma.preco).toBe(40);
   });
 });
 

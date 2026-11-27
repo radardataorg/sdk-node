@@ -104,6 +104,7 @@ export { Fluxos } from "./recursos/fluxos.js";
 export { type NovaOperacao, Operacoes } from "./recursos/operacoes.js";
 export {
   type CanalDeMensagem,
+  type StatusDeMensagem,
   type EnvioDeMensagem,
   type EtiquetaDeMensagem,
   Mensagens,
