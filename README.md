@@ -230,12 +230,17 @@ meta.saldo;        // em centavos
 
 - Até 160 caracteres. **Acento sai** antes do envio e **emoji recusa** a
   mensagem (`EntradaInvalida`, `codigo` = `texto_invalido`), sem cobrar.
-- `aceita` não é entrega confirmada: para código de acesso, ofereça reenviar.
+- `aceita` quer dizer que saiu para a operadora. A confirmação chega depois:
+  `entregue` (com `entregue_em`) ou `nao_entregue`, quando a operadora avisa que
+  não chegou (número inexistente, desligado ou bloqueado). **`nao_entregue`
+  continua cobrada**, porque o envio aconteceu; `falhou` é sempre o que não saiu,
+  com o valor devolvido.
 - `envio_incerto` (`ErroDoServidor`, 504): não confirmamos se saiu e não foi
   cobrado. Reenviar com chave nova pode fazer a pessoa receber duas.
 - `limite_destino` e `limite_diario` (`MuitasTentativas`): 5 por número por
   hora e 1.000 por conta por dia.
-- O aviso chega pelos webhooks `mensagem.aceita` e `mensagem.falhou`.
+- Os avisos chegam pelos webhooks `mensagem.aceita`, `mensagem.entregue`,
+  `mensagem.nao_entregue` e `mensagem.falhou`.
 - **A resposta se perdeu?** O erro traz a chave usada em `erro.chaveIdempotencia`.
   Repita com **ela**: `Conflito` (`idempotency_em_processamento`) quer dizer que
   a primeira ainda está saindo; espere e repita com a mesma chave. Chave nova
