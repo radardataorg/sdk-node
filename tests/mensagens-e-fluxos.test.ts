@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { Conflito, EntradaInvalida, ErroDoServidor, FalhaDeRede, RadarData, SaldoInsuficiente, type StatusDeMensagem } from "../src/index.js";
+import {
+  Conflito,
+  EntradaInvalida,
+  ErroDoServidor,
+  FalhaDeRede,
+  NaoEncontrado,
+  RadarData,
+  SaldoInsuficiente,
+  type StatusDeMensagem,
+} from "../src/index.js";
 import { createHmac } from "node:crypto";
 
 /**
@@ -122,11 +131,160 @@ describe("whatsapp", () => {
     expect(chamadas[0]!.corpo).toEqual({ canal: "whatsapp", para: "19984250269", texto: "Saiu para entrega" });
   });
 
-  it("lista os modelos do numero", async () => {
-    const { radar, chamadas } = falso([json({ data: [{ nome: "pedido_enviado", status: "approved", parametros: 2 }] })]);
+  it("lista os modelos do numero, com o status em portugues", async () => {
+    const { radar, chamadas } = falso([json({ data: [{ nome: "pedido_enviado", status: "aprovado", parametros: 2 }] })]);
     const modelos = await radar.mensagens.modelos("n".repeat(24));
     expect(chamadas[0]!.url).toBe(`https://api.exemplo/api/v2/mensagens/modelos?de=${"n".repeat(24)}`);
     expect(modelos[0]!.nome).toBe("pedido_enviado");
+    expect(modelos[0]!.status).toBe("aprovado");
+  });
+
+  it("modelo com cabecalho de imagem e botao de url no envio (D-0138)", async () => {
+    const { radar, chamadas } = falso([
+      json({ data: { ...ACEITA, canal: "whatsapp", janela: null, modelo_categoria: "utilidade" }, meta: { preco: 3 } }, 201),
+    ]);
+
+    const r = await radar.mensagens.enviar("+5511999999999", null, {
+      canal: "whatsapp",
+      modelo: {
+        nome: "pedido_enviado",
+        parametros: ["Maria"],
+        cabecalho: { link: "https://loja.exemplo/caixa.jpg", tipo: "imagem" },
+        botoes: [{ indice: 0, valor: "48213" }],
+      },
+    });
+
+    expect(chamadas[0]!.corpo).toEqual({
+      canal: "whatsapp",
+      para: "+5511999999999",
+      modelo: {
+        nome: "pedido_enviado",
+        idioma: "pt_BR",
+        parametros: ["Maria"],
+        cabecalho: { link: "https://loja.exemplo/caixa.jpg", tipo: "imagem" },
+        botoes: [{ indice: 0, valor: "48213" }],
+      },
+    });
+    expect(r.mensagem.janela).toBeNull();
+    expect(r.mensagem.modelo_categoria).toBe("utilidade");
+  });
+});
+
+describe("modelos de whatsapp (D-0138)", () => {
+  const ID = "a".repeat(24);
+  const DE = "n".repeat(24);
+  const MODELO = {
+    id: ID,
+    nome: "pedido_enviado",
+    idioma: "pt_BR",
+    categoria: "utilidade",
+    status: "pendente",
+    motivo_rejeicao: null,
+    qualidade: null,
+    cabecalho: null,
+    corpo: { texto: "Oi {{1}}, seu pedido saiu.", exemplos: ["Maria"] },
+    rodape: null,
+    botoes: [{ tipo: "url", texto: "Rastrear", url: "https://loja.exemplo/r/{{1}}", exemplo: "48213" }],
+    autenticacao: null,
+    parametros: 1,
+    texto: "Oi {{1}}, seu pedido saiu.",
+  };
+
+  it("cria com idioma padrao e o numero no corpo, sem repetir nem chave", async () => {
+    const { radar, chamadas } = falso([json({ data: MODELO }, 201)]);
+
+    const m = await radar.mensagens.criarModelo(
+      {
+        nome: "pedido_enviado",
+        categoria: "utilidade",
+        corpo: { texto: "Oi {{1}}, seu pedido saiu.", exemplos: ["Maria"] },
+        botoes: [{ tipo: "url", texto: "Rastrear", url: "https://loja.exemplo/r/{{1}}", exemplo: "48213" }],
+      },
+      DE,
+    );
+
+    expect(chamadas[0]).toMatchObject({ metodo: "POST", url: "https://api.exemplo/api/v2/mensagens/modelos" });
+    expect(chamadas[0]!.corpo).toEqual({
+      idioma: "pt_BR",
+      nome: "pedido_enviado",
+      categoria: "utilidade",
+      corpo: { texto: "Oi {{1}}, seu pedido saiu.", exemplos: ["Maria"] },
+      botoes: [{ tipo: "url", texto: "Rastrear", url: "https://loja.exemplo/r/{{1}}", exemplo: "48213" }],
+      de: DE,
+    });
+    expect(chamadas[0]!.cabecalhos["Idempotency-Key"]).toBeUndefined();
+    expect(m.status).toBe("pendente");
+  });
+
+  it("modelo invalido vira EntradaInvalida com os campos, sem repetir", async () => {
+    const campos = { "corpo.texto": "O texto nao pode comecar nem terminar com uma variavel." };
+    const { radar, chamadas } = falso([json({ error: { code: "modelo_invalido", message: "x", campos } }, 422)]);
+
+    const erro = await radar.mensagens.criarModelo({ nome: "x", categoria: "marketing", corpo: { texto: "{{1}}" } }).catch((e) => e);
+
+    expect(erro).toBeInstanceOf(EntradaInvalida);
+    expect(erro.codigo).toBe("modelo_invalido");
+    expect(erro.corpo.error.campos).toEqual(campos);
+    expect(chamadas).toHaveLength(1);
+  });
+
+  it("mostra, edita e exclui pelo id, com o numero na query ou no corpo", async () => {
+    const { radar, chamadas } = falso([
+      json({ data: MODELO }),
+      json({ data: { ...MODELO, status: "pendente" } }),
+      json({ data: { id: ID, nome: "pedido_enviado", idioma: "pt_BR", status: "excluido" } }),
+    ]);
+
+    await radar.mensagens.modelo(ID, DE);
+    await radar.mensagens.editarModelo(ID, { corpo: { texto: "Ola {{1}}, seu pedido saiu.", exemplos: ["Maria"] } }, DE);
+    const excluido = await radar.mensagens.excluirModelo(ID);
+
+    expect(chamadas.map((c) => `${c.metodo} ${c.url.replace("https://api.exemplo/api/v2/", "")}`)).toEqual([
+      `GET mensagens/modelos/${ID}?de=${DE}`,
+      `PUT mensagens/modelos/${ID}`,
+      `DELETE mensagens/modelos/${ID}`,
+    ]);
+    expect(chamadas[1]!.corpo).toEqual({ corpo: { texto: "Ola {{1}}, seu pedido saiu.", exemplos: ["Maria"] }, de: DE });
+    expect(excluido.status).toBe("excluido");
+  });
+
+  it("modelo em analise nao edita: Conflito com modelo_nao_editavel", async () => {
+    const { radar } = falso([json({ error: { code: "modelo_nao_editavel", message: "x" } }, 409)]);
+    await expect(radar.mensagens.editarModelo(ID, { categoria: "marketing" })).rejects.toMatchObject({
+      constructor: Conflito,
+      codigo: "modelo_nao_editavel",
+    });
+  });
+
+  it("modelo de outro numero vira NaoEncontrado com modelo_nao_encontrado", async () => {
+    const { radar } = falso([json({ error: { code: "modelo_nao_encontrado", message: "x" } }, 404)]);
+    await expect(radar.mensagens.modelo(ID)).rejects.toMatchObject({ constructor: NaoEncontrado, codigo: "modelo_nao_encontrado" });
+  });
+
+  it("token de sandbox nao escreve modelo: somente_producao", async () => {
+    const { radar } = falso([json({ error: { code: "somente_producao", message: "x" } }, 422)]);
+    await expect(radar.mensagens.excluirModelo(ID)).rejects.toMatchObject({ constructor: EntradaInvalida, codigo: "somente_producao" });
+  });
+
+  it("sobe o arquivo do cabecalho por multipart, com o numero na query", async () => {
+    const enviados: { url: string; corpo: unknown; cabecalhos: Record<string, string> }[] = [];
+    const radar = new RadarData({
+      token: "tok",
+      base: "https://api.exemplo/api/v2",
+      fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+        enviados.push({ url: String(url), corpo: init?.body, cabecalhos: (init?.headers ?? {}) as Record<string, string> });
+        return json({ data: { arquivo_id: "4::aGFuZGxl", tipo: "imagem" } }, 201)();
+      }) as typeof globalThis.fetch,
+    });
+
+    const r = await radar.mensagens.subirArquivoDeModelo(new Uint8Array([0xff, 0xd8, 0xff]), "caixa.jpg", DE);
+
+    expect(enviados[0]!.url).toBe(`https://api.exemplo/api/v2/mensagens/modelos/arquivo?de=${DE}`);
+    const form = enviados[0]!.corpo as FormData;
+    expect(form).toBeInstanceOf(FormData);
+    expect((form.get("arquivo") as File).name).toBe("caixa.jpg");
+    expect(enviados[0]!.cabecalhos["Content-Type"]).toBeUndefined();
+    expect(r).toEqual({ arquivo_id: "4::aGFuZGxl", tipo: "imagem" });
   });
 });
 
