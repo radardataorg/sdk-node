@@ -103,12 +103,25 @@ export { Eventos } from "./recursos/eventos.js";
 export { Fluxos } from "./recursos/fluxos.js";
 export { type NovaOperacao, Operacoes } from "./recursos/operacoes.js";
 export {
+  type ArquivoDeModelo,
+  type AutenticacaoDeModelo,
+  type BotaoDeModelo,
+  type BotaoDoEnvio,
+  type CabecalhoDeModelo,
+  type CabecalhoDoEnvio,
   type CanalDeMensagem,
+  type CategoriaDeModelo,
+  type ConteudoDeModelo,
   type StatusDeMensagem,
   type EnvioDeMensagem,
   type EtiquetaDeMensagem,
+  type JanelaDeAtendimento,
   Mensagens,
   type ModeloDeMensagem,
+  type ModeloWhatsapp,
+  type MotivoDeRejeicao,
+  type NovoModelo,
+  type StatusDeModelo,
 } from "./recursos/mensagens.js";
 export { MonitoramentosJudiciais, type Pagina } from "./recursos/monitoramentos-judiciais.js";
 export { Verify } from "./recursos/verify.js";

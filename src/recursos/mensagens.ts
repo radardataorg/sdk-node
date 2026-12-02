@@ -7,10 +7,43 @@ export interface EnvioDeMensagem {
    * `id`, `canal`, `para` (mascarado), `status` (veja `StatusDeMensagem`), `erro`, `preco`...
    * No SMS tambem `entregue_em`. No WhatsApp, Messenger e Instagram tambem `direcao`, `conexao` (o `id` do numero, da pagina
    * ou do perfil por onde saiu ou chegou, que e o `de` da resposta), `entregue_em` e `lida_em`.
+   * No WhatsApp ainda `janela` (veja `JanelaDeAtendimento`) e `modelo_categoria` (veja
+   * `CategoriaDeModelo`, `null` em texto livre).
    */
   readonly mensagem: Record<string, unknown>;
-  /** `saldo` e `preco` em centavos, e `sandbox`. */
+  /** `saldo` e `preco` em centavos, e `sandbox`. No WhatsApp, `preco` vale tambem para texto livre. */
   readonly meta: { saldo?: number; preco?: number; sandbox?: boolean };
+}
+
+/**
+ * A janela de atendimento do WhatsApp: 24 horas a partir da ULTIMA mensagem da pessoa,
+ * renovada a cada mensagem dela. A recebida abre ou renova; a enviada herda a da ultima
+ * recebida. Modelo mandado fora da janela vem com `janela: null`.
+ */
+export interface JanelaDeAtendimento {
+  /** Hoje sempre `cliente`: so a mensagem da pessoa abre janela. */
+  aberta_por: "cliente";
+  inicio: string;
+  fim: string;
+}
+
+/** O cabecalho de um modelo no envio: o valor da variavel do texto, ou o link da midia. */
+export type CabecalhoDoEnvio =
+  | { texto: string }
+  | {
+      /** https. */
+      link: string;
+      /** Deduzido pela extensao do link quando nao vem. */
+      tipo?: "imagem" | "video" | "documento";
+    };
+
+/** O valor de um botao do modelo no envio: o final do link, ou o codigo a copiar. */
+export interface BotaoDoEnvio {
+  /** A posicao do botao no modelo, de 0 a 9. */
+  indice: number;
+  valor: string;
+  /** `url` quando nao vem. */
+  tipo?: "url" | "copiar_codigo";
 }
 
 /** Um modelo de WhatsApp aprovado na Meta: obrigatorio fora da janela de 24 horas. */
@@ -20,6 +53,122 @@ export interface ModeloDeMensagem {
   idioma?: string;
   /** Os `{{1}}`, `{{2}}`... do corpo, em ordem. */
   parametros?: string[];
+  /** So quando o modelo tem cabecalho com variavel ou de midia. */
+  cabecalho?: CabecalhoDoEnvio;
+  /** So os botoes com valor: link com `{{1}}` no fim e copiar codigo. */
+  botoes?: BotaoDoEnvio[];
+}
+
+/** A categoria do modelo, que define o preco da Meta. */
+export type CategoriaDeModelo = "marketing" | "utilidade" | "autenticacao";
+
+/** A situacao do modelo na analise da Meta. So `aprovado` pode ser enviado. */
+export type StatusDeModelo =
+  | "aprovado"
+  | "pendente"
+  | "rejeitado"
+  | "pausado"
+  | "desativado"
+  | "em_recurso"
+  | "excluindo"
+  | "excluido"
+  | "arquivado"
+  | "desarquivado"
+  | "limite_excedido"
+  | "bloqueado"
+  | "sinalizado";
+
+/** Por que a Meta rejeitou o modelo. */
+export type MotivoDeRejeicao =
+  | "conteudo_abusivo"
+  | "categoria_incorreta"
+  | "formato_invalido"
+  | "promocional"
+  | "golpe"
+  | "conteudo_divergente"
+  | "categoria_indisponivel";
+
+/**
+ * O cabecalho na criacao: texto de ate 60 caracteres com no maximo uma variavel (e o
+ * `exemplo` dela), ou midia com o `arquivo_id` de `subirArquivoDeModelo`.
+ */
+export type CabecalhoDeModelo =
+  | { tipo: "texto"; texto: string; exemplo?: string[] }
+  | { tipo: "imagem" | "video" | "documento"; arquivo_id: string };
+
+/**
+ * Os botoes, ate 10: no maximo 2 `url` (https, `{{1}}` so no fim, com `exemplo`),
+ * 1 `telefone` (`+` e digitos) e 1 `copiar_codigo`. As `resposta_rapida` ficam juntas.
+ * Texto do botao ate 25 caracteres.
+ */
+export type BotaoDeModelo =
+  | { tipo: "resposta_rapida"; texto: string }
+  | { tipo: "url"; texto: string; url: string; exemplo?: string }
+  | { tipo: "telefone"; texto: string; telefone: string }
+  | { tipo: "copiar_codigo"; exemplo: string };
+
+/** So na categoria `autenticacao`: o texto e fixo da Meta. */
+export interface AutenticacaoDeModelo {
+  botao?: "copiar_codigo";
+  /** A Meta acrescenta o aviso para nao compartilhar o codigo. */
+  recomendacao_seguranca?: boolean;
+  /** De 1 a 90. */
+  expira_minutos?: number;
+}
+
+/** O conteudo de um modelo: o que se cria e o que se edita. */
+export interface ConteudoDeModelo {
+  categoria: CategoriaDeModelo;
+  cabecalho?: CabecalhoDeModelo | null;
+  /** Obrigatorio fora de `autenticacao`. Ate 1024 caracteres; nao comeca nem termina com variavel. */
+  corpo?: { texto: string; exemplos?: string[] } | null;
+  /** Ate 60 caracteres, sem variavel. */
+  rodape?: { texto: string } | null;
+  botoes?: BotaoDeModelo[] | null;
+  /** So na categoria `autenticacao`, sem cabecalho, corpo, rodape nem botoes. */
+  autenticacao?: AutenticacaoDeModelo | null;
+}
+
+/** Um modelo novo. */
+export interface NovoModelo extends ConteudoDeModelo {
+  /** Letras minusculas, numeros e `_`. */
+  nome: string;
+  /** `pt_BR` quando nao vem. */
+  idioma?: string;
+}
+
+/** O modelo como a api devolve. */
+export interface ModeloWhatsapp {
+  /** O nosso id, de 24 caracteres. */
+  id: string;
+  nome: string;
+  idioma: string;
+  categoria: CategoriaDeModelo | null;
+  status: StatusDeModelo;
+  motivo_rejeicao: MotivoDeRejeicao | null;
+  qualidade: "alta" | "media" | "baixa" | null;
+  /** O de midia volta sem `arquivo_id`: para editar, suba o arquivo de novo. */
+  cabecalho:
+    | { tipo: "texto"; texto: string; exemplo?: string[] }
+    | { tipo: "imagem" | "video" | "documento" | "localizacao" }
+    | null;
+  corpo: { texto: string; exemplos?: string[] } | null;
+  rodape: { texto: string } | null;
+  /** Na leitura, o `exemplo` pode vir `null`. */
+  botoes: Array<{ tipo: BotaoDeModelo["tipo"]; texto?: string | null; url?: string | null; telefone?: string | null; exemplo?: string | null }>;
+  autenticacao: { botao: "copiar_codigo" | null; recomendacao_seguranca: boolean; expira_minutos: number | null } | null;
+  /** Quantas variaveis o corpo tem. */
+  parametros: number;
+  /** O texto do corpo, por compatibilidade. */
+  texto: string | null;
+  [campo: string]: unknown;
+}
+
+/** O arquivo de exemplo do cabecalho de midia, ja na Meta. */
+export interface ArquivoDeModelo {
+  /** Vai em `cabecalho.arquivo_id` na criacao ou na edicao. */
+  arquivo_id: string;
+  tipo: "imagem" | "video" | "documento";
 }
 
 /**
@@ -48,8 +197,10 @@ export type EtiquetaDeMensagem = "atendimento_humano";
 /**
  * Mensagens: SMS, WhatsApp, Messenger e Instagram no mesmo metodo, mudando so o `canal`.
  * Escopo `mensagens`, que NAO vem ligado por padrao no token. O SMS GASTA SALDO por
- * mensagem aceita; o que falha volta para o saldo. Messenger e Instagram nao cobram por
- * mensagem: cada pagina ou perfil conectado paga uma mensalidade.
+ * mensagem aceita; o que falha volta para o saldo. O WhatsApp cobra R$ 0,03 por mensagem
+ * enviada ou recebida, e a tarifa da Meta vai direto na conta de WhatsApp do cliente.
+ * Messenger e Instagram nao cobram por mensagem: cada pagina ou perfil conectado paga uma
+ * mensalidade.
  *
  * No SMS o texto sai no alfabeto padrao das operadoras: acento sai antes do envio, e
  * emoji recusa a mensagem (`EntradaInvalida`, codigo `texto_invalido`), sem cobrar.
@@ -90,7 +241,7 @@ export class Mensagens {
        * onde sai (o `conexao` da mensagem recebida). Sem ele, sai pelo principal do canal.
        */
       de?: string;
-      /** WhatsApp: modelo aprovado, no lugar do texto. E o que e cobrado. */
+      /** WhatsApp: modelo aprovado, no lugar do texto. Obrigatorio fora da janela de atendimento. */
       modelo?: ModeloDeMensagem;
       /** Messenger e Instagram: `atendimento_humano` estende a janela de 24 horas para 7 dias. */
       etiqueta?: EtiquetaDeMensagem;
@@ -111,12 +262,82 @@ export class Mensagens {
   }
 
   /**
-   * Os modelos de WhatsApp de um numero conectado (o principal, sem `de`): `nome`, `idioma`,
-   * `status` (`approved`, `pending`, `rejected`), `categoria`, `texto` e quantos `parametros`.
-   * Os modelos se criam e se aprovam na Meta.
+   * Os modelos de WhatsApp de um numero conectado (o principal, sem `de`), com o `status` em
+   * portugues: so `aprovado` pode ser enviado.
    */
-  async modelos(de?: string): Promise<Record<string, unknown>[]> {
-    return this.t.pedir<Record<string, unknown>[]>("GET", "mensagens/modelos", { query: { de } });
+  async modelos(de?: string): Promise<ModeloWhatsapp[]> {
+    return this.t.pedir<ModeloWhatsapp[]>("GET", "mensagens/modelos", { query: { de } });
+  }
+
+  /** Um modelo pelo `id`. `NaoEncontrado` com `modelo_nao_encontrado` quando nao existe no numero. */
+  async modelo(id: string, de?: string): Promise<ModeloWhatsapp> {
+    return this.t.pedir<ModeloWhatsapp>("GET", `mensagens/modelos/${encodeURIComponent(id)}`, { query: { de } });
+  }
+
+  /**
+   * Cria um modelo e manda para a analise da Meta: volta com `status: "pendente"`, e o
+   * resultado chega no webhook `modelo.status`. Campo errado volta `EntradaInvalida` com
+   * `modelo_invalido` e o motivo por campo em `erro.corpo.error.campos`, sem chamar a Meta;
+   * a Meta recusando volta `meta_recusou`. So com token de producao (`somente_producao`).
+   *
+   * Nao repete sozinho: criar nao tem idempotencia.
+   */
+  async criarModelo(modelo: NovoModelo, de?: string): Promise<ModeloWhatsapp> {
+    const corpo: Record<string, unknown> = { idioma: "pt_BR", ...modelo };
+    if (de) corpo.de = de;
+    return this.t.pedir<ModeloWhatsapp>("POST", "mensagens/modelos", { corpo });
+  }
+
+  /**
+   * Troca o conteudo de um modelo; nome e idioma nao mudam. So aprovado, rejeitado ou pausado
+   * (`Conflito` com `modelo_nao_editavel`), e o aprovado so uma vez por dia e dez por mes,
+   * regra da Meta. Volta para a analise (`pendente`). Sem `categoria`, fica a atual.
+   */
+  async editarModelo(id: string, conteudo: Partial<ConteudoDeModelo>, de?: string): Promise<ModeloWhatsapp> {
+    const corpo: Record<string, unknown> = { ...conteudo };
+    if (de) corpo.de = de;
+    return this.t.pedir<ModeloWhatsapp>("PUT", `mensagens/modelos/${encodeURIComponent(id)}`, { corpo });
+  }
+
+  /** Exclui o modelo so naquele idioma. */
+  async excluirModelo(
+    id: string,
+    de?: string,
+  ): Promise<{ id: string; nome: string; idioma: string | null; status: "excluido" }> {
+    return this.t.pedir("DELETE", `mensagens/modelos/${encodeURIComponent(id)}`, { query: { de } });
+  }
+
+  /**
+   * Sobe o arquivo de exemplo do cabecalho de midia: JPEG ou PNG ate 5 MB, MP4 ou PDF
+   * ate 10 MB. O `arquivo_id` vai em `cabecalho.arquivo_id`. Fora disso,
+   * `EntradaInvalida` com `arquivo_invalido`.
+   *
+   * @param arquivo caminho do arquivo (so no Node), `Blob` ou bytes
+   * @param nomeArquivo recomendado quando `arquivo` sao bytes
+   */
+  async subirArquivoDeModelo(
+    arquivo: string | Blob | Uint8Array | ArrayBuffer,
+    nomeArquivo?: string,
+    de?: string,
+  ): Promise<ArquivoDeModelo> {
+    let conteudo: Blob;
+    let nome = nomeArquivo;
+
+    if (typeof arquivo === "string") {
+      const { readFile } = await import("node:fs/promises");
+      const { basename } = await import("node:path");
+      conteudo = new Blob([await readFile(arquivo)]);
+      nome ??= basename(arquivo);
+    } else if (arquivo instanceof Blob) {
+      conteudo = arquivo;
+    } else {
+      conteudo = new Blob([arquivo]);
+    }
+
+    const formulario = new FormData();
+    formulario.append("arquivo", conteudo, nome ?? "arquivo");
+
+    return this.t.pedir<ArquivoDeModelo>("POST", "mensagens/modelos/arquivo", { formulario, query: { de } });
   }
 
   /** As mensagens da conta, da mais nova para a mais antiga, sem o texto. */
