@@ -200,7 +200,7 @@ export interface Numero {
   id: string;
   canal: "whatsapp";
   /** Mascarado. */
-  numero: string;
+  numero: string | null;
   nome: string | null;
   status: StatusDoNumero;
   /** Se e o numero por onde sai o envio sem `de`. */
