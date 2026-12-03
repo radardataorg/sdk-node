@@ -288,6 +288,59 @@ describe("modelos de whatsapp (D-0138)", () => {
   });
 });
 
+describe("numeros de whatsapp, qualidade e limites (D-0145)", () => {
+  const NUMERO = {
+    id: "n".repeat(24),
+    canal: "whatsapp",
+    numero: "+55 (19) *****-0269",
+    nome: "Loja Exemplo",
+    status: "ativo",
+    principal: true,
+    qualidade: "alta",
+    limite: { nivel: "2k", contatos_24h: 2000 },
+    vazao: "padrao",
+    nome_status: "pendente",
+    situacao_conta: "disponivel",
+    atualizado_em: "2026-12-03T10:00:00-03:00",
+  };
+
+  it("lista os numeros com a qualidade e o limite ja traduzidos", async () => {
+    const semNota = { ...NUMERO, id: "m".repeat(24), principal: false, qualidade: null, limite: null, vazao: null, nome_status: null, situacao_conta: null };
+    const { radar, chamadas } = falso([json({ data: [NUMERO, semNota] })]);
+    const numeros = await radar.mensagens.numeros();
+    expect(chamadas[0]).toMatchObject({ metodo: "GET", url: "https://api.exemplo/api/v2/mensagens/numeros" });
+    expect(numeros).toHaveLength(2);
+    expect(numeros[0]!.qualidade).toBe("alta");
+    expect(numeros[0]!.limite).toEqual({ nivel: "2k", contatos_24h: 2000 });
+    expect(numeros[1]!.limite).toBeNull();
+    expect(numeros[1]!.qualidade).toBeNull();
+  });
+
+  it("lista vazia volta array vazio", async () => {
+    const { radar } = falso([json({ data: [] })]);
+    expect(await radar.mensagens.numeros()).toEqual([]);
+  });
+
+  it("mostra um numero pelo id, com o id escapado na url", async () => {
+    const { radar, chamadas } = falso([json({ data: { ...NUMERO, limite: { nivel: "ilimitado", contatos_24h: null } } })]);
+    const numero = await radar.mensagens.numero("abc/../x");
+    expect(chamadas[0]!.url).toBe("https://api.exemplo/api/v2/mensagens/numeros/abc%2F..%2Fx");
+    expect(numero.limite).toEqual({ nivel: "ilimitado", contatos_24h: null });
+  });
+
+  it("numero de outra conta vira NaoEncontrado com nao_encontrado, sem repetir", async () => {
+    const { radar, chamadas } = falso([json({ error: { code: "nao_encontrado", message: "x" } }, 404)]);
+    await expect(radar.mensagens.numero("x".repeat(24))).rejects.toMatchObject({ constructor: NaoEncontrado, codigo: "nao_encontrado" });
+    expect(chamadas).toHaveLength(1);
+  });
+
+  it("leitura sem chave nao repete sozinha: 503 vira ErroDoServidor na primeira", async () => {
+    const { radar, chamadas } = falso([json({ error: { code: "indisponivel", message: "x" } }, 503), json({ data: [NUMERO] })]);
+    await expect(radar.mensagens.numeros()).rejects.toBeInstanceOf(ErroDoServidor);
+    expect(chamadas).toHaveLength(1);
+  });
+});
+
 describe("messenger e instagram", () => {
   const PESSOA = "24718302957461803";
   const PAGINA = "p".repeat(24);
