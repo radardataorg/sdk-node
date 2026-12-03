@@ -54,6 +54,21 @@ describe.skipIf(!base || !token)("contrato com a api", () => {
     expect(r.mensagem.canal).toBe("whatsapp");
   });
 
+  it("whatsapp: lista os numeros e o de outra conta volta NaoEncontrado (D-0145)", async () => {
+    const numeros = await radar.mensagens.numeros();
+    expect(Array.isArray(numeros)).toBe(true);
+    for (const n of numeros) {
+      expect(n.canal).toBe("whatsapp");
+      expect(Object.keys(n)).toEqual(
+        expect.arrayContaining(["id", "numero", "status", "principal", "qualidade", "limite", "vazao", "nome_status", "situacao_conta", "atualizado_em"]),
+      );
+      expect(n).not.toHaveProperty("waba_id");
+      expect(n).not.toHaveProperty("phone_number_id");
+      expect(await radar.mensagens.numero(n.id)).toMatchObject({ id: n.id });
+    }
+    await expect(radar.mensagens.numero("0".repeat(24))).rejects.toMatchObject({ constructor: NaoEncontrado, codigo: "nao_encontrado" });
+  });
+
   it("messenger: texto com etiqueta em sandbox e aceito sem pagina conectada, e de graca", async () => {
     const r = await radar.mensagens.enviar("24718302957461803", "Contrato do SDK", { canal: "messenger", etiqueta: "atendimento_humano" });
     expect(r.meta.sandbox).toBe(true);

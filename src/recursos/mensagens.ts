@@ -146,7 +146,7 @@ export interface ModeloWhatsapp {
   categoria: CategoriaDeModelo | null;
   status: StatusDeModelo;
   motivo_rejeicao: MotivoDeRejeicao | null;
-  qualidade: "alta" | "media" | "baixa" | null;
+  qualidade: QualidadeNumero | null;
   /** O de midia volta sem `arquivo_id`: para editar, suba o arquivo de novo. */
   cabecalho:
     | { tipo: "texto"; texto: string; exemplo?: string[] }
@@ -162,6 +162,78 @@ export interface ModeloWhatsapp {
   /** O texto do corpo, por compatibilidade. */
   texto: string | null;
   [campo: string]: unknown;
+}
+
+/** A nota de qualidade que a Meta da ao numero ou ao modelo, pelo que as pessoas fazem com as mensagens. */
+export type QualidadeNumero = "alta" | "media" | "baixa";
+
+/**
+ * O limite de envio, em contatos unicos por 24 horas. E do portfolio da conta de WhatsApp:
+ * dois numeros da mesma conta mostram o mesmo limite.
+ */
+export type NivelDeLimite = "250" | "1k" | "2k" | "10k" | "100k" | "ilimitado";
+
+/** O limite do numero. `contatos_24h` vem `null` em `ilimitado` ou quando a Meta nao informou. */
+export interface LimiteNumero {
+  nivel: NivelDeLimite | null;
+  contatos_24h: number | null;
+}
+
+/** A vazao, quantas mensagens por segundo o numero aguenta: `padrao` ou `alta`. */
+export type VazaoNumero = "padrao" | "alta";
+
+/** A situacao do nome de exibicao na analise da Meta. */
+export type StatusDoNome = "aprovado" | "pendente" | "recusado" | "sem_nome";
+
+/** Se a conta de WhatsApp pode mandar mensagem. */
+export type SituacaoDaConta = "disponivel" | "limitada" | "bloqueada";
+
+/** A situacao do numero na Radar Data. */
+export type StatusDoNumero = "ativo" | "pendente" | "erro";
+
+/**
+ * Um numero de WhatsApp conectado, com o que a Meta mede dele. Os campos de saude vem `null`
+ * enquanto a Meta nao informou. Leitura do que a Radar Data ja guardou, sem chamar a Meta.
+ */
+export interface Numero {
+  /** O nosso id: e o que vai em `de` no envio e nos modelos. */
+  id: string;
+  canal: "whatsapp";
+  /** Mascarado. */
+  numero: string;
+  nome: string | null;
+  status: StatusDoNumero;
+  /** Se e o numero por onde sai o envio sem `de`. */
+  principal: boolean;
+  qualidade: QualidadeNumero | null;
+  /** `null` quando a Meta ainda nao informou nada. */
+  limite: LimiteNumero | null;
+  vazao: VazaoNumero | null;
+  nome_status: StatusDoNome | null;
+  situacao_conta: SituacaoDaConta | null;
+  /** ISO 8601. */
+  atualizado_em: string | null;
+  [campo: string]: unknown;
+}
+
+/** O que mudou, nos eventos `numero.*` e `modelo.qualidade`. Em `limite`, `de` e `para` sao o `nivel`. */
+export interface MudancaDeNumero {
+  campo: "qualidade" | "limite" | "vazao" | "nome_status" | "situacao_conta";
+  de: string | null;
+  para: string | null;
+}
+
+/** O corpo dos eventos `numero.qualidade`, `numero.limite` e `numero.situacao`. */
+export interface EventoDeNumero {
+  numero: Numero;
+  mudanca: MudancaDeNumero;
+}
+
+/** O corpo do evento `modelo.qualidade`. */
+export interface EventoDeQualidadeDeModelo {
+  modelo: { id: string; nome: string; idioma: string; qualidade: QualidadeNumero | null };
+  numero: { id: string };
+  mudanca: MudancaDeNumero;
 }
 
 /** O arquivo de exemplo do cabecalho de midia, ja na Meta. */
@@ -259,6 +331,21 @@ export class Mensagens {
       envelope: true,
     });
     return { mensagem: r.data, meta: r.meta ?? {} };
+  }
+
+  /**
+   * Os numeros de WhatsApp conectados (ativos, pendentes e com erro), com a qualidade, o
+   * limite de contatos por 24 horas, a vazao e a situacao do nome e da conta. O `id` e o
+   * que vai em `de`. Mudanca chega nos webhooks `numero.qualidade`, `numero.limite` e
+   * `numero.situacao`.
+   */
+  async numeros(): Promise<Numero[]> {
+    return this.t.pedir<Numero[]>("GET", "mensagens/numeros");
+  }
+
+  /** Um numero pelo `id`. `NaoEncontrado` com `nao_encontrado` quando nao e da sua conta. */
+  async numero(id: string): Promise<Numero> {
+    return this.t.pedir<Numero>("GET", `mensagens/numeros/${encodeURIComponent(id)}`);
   }
 
   /**
