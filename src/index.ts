@@ -49,7 +49,7 @@ export class RadarData {
   /** Seus proprios fluxos de analise, provisionados por codigo. Escopo `fluxos`. */
   readonly fluxos: Fluxos;
 
-  /** SMS, e depois os outros canais no mesmo metodo. Escopo `mensagens`. */
+  /** SMS e WhatsApp no mesmo metodo (`canal`), com os modelos do WhatsApp. Escopo `mensagens`; escrever modelo pede `modelos`. */
   readonly mensagens: Mensagens;
 
   readonly monitoramentosJudiciais: MonitoramentosJudiciais;
