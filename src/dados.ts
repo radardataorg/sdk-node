@@ -109,7 +109,7 @@ export function emReais(centavos: number): string {
 }
 
 /**
- * Endereco de um CEP, no formato do OpenCEP. Campo que a fonte nao tem vem como texto vazio,
+ * Endereco de um CEP, com os campos das APIs de CEP mais usadas. Campo que nao existe vem vazio,
  * nunca `null`, como na API.
  */
 export interface Endereco {

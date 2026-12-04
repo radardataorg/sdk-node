@@ -63,7 +63,7 @@ export class RadarData {
 
   readonly webhooks: Webhooks;
 
-  /** CEP gratuito, no formato do OpenCEP. Nao precisa de token nem gasta saldo. */
+  /** CEP gratuito. Nao precisa de token nem gasta saldo. */
   readonly cep: Cep;
 
   constructor(config: Configuracao = {}) {
