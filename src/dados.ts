@@ -107,3 +107,34 @@ export function paraSessao(d: Record<string, unknown>): SessaoVerify {
 export function emReais(centavos: number): string {
   return (centavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+/**
+ * Endereco de um CEP, no formato do OpenCEP. Campo que a fonte nao tem vem como texto vazio,
+ * nunca `null`, como na API.
+ */
+export interface Endereco {
+  /** Com hifen: `01001-000`. */
+  readonly cep: string;
+  readonly logradouro: string;
+  readonly complemento: string;
+  readonly bairro: string;
+  /** Cidade. */
+  readonly localidade: string;
+  readonly uf: string;
+  /** Codigo IBGE do municipio, com 7 digitos. Vazio quando a fonte nao traz. */
+  readonly ibge: string;
+}
+
+/** @internal */
+export function paraEndereco(d: Record<string, unknown>): Endereco {
+  const texto = (k: string) => (d[k] == null ? "" : String(d[k]));
+  return {
+    cep: texto("cep"),
+    logradouro: texto("logradouro"),
+    complemento: texto("complemento"),
+    bairro: texto("bairro"),
+    localidade: texto("localidade"),
+    uf: texto("uf"),
+    ibge: texto("ibge"),
+  };
+}

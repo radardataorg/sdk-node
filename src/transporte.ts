@@ -1,5 +1,5 @@
 import { type ConfigResolvida, userAgent } from "./configuracao.js";
-import { ErroRadarData, FalhaDeRede, erroDoStatus } from "./erros.js";
+import { ErroRadarData, FalhaDeRede, NaoAutenticado, erroDoStatus } from "./erros.js";
 
 /**
  * O transporte: fala HTTP com a `/api/v2` e traduz resposta em dado ou erro.
@@ -44,6 +44,11 @@ export class Transporte {
     } = {},
   ): Promise<T> {
     const { corpo, query, chaveIdempotencia, envelope, formulario } = opcoes;
+
+    // Sem token, falha aqui, antes da rede: token esquecido no ambiente aparece na hora.
+    if (!this.config.token) {
+      throw new NaoAutenticado("RadarData: esta chamada precisa do token de API.", "sem_token", null, {});
+    }
 
     const cabecalhos: Record<string, string> = {
       ...opcoes.cabecalhos,
@@ -116,6 +121,40 @@ export class Transporte {
     }
 
     throw ultimo ?? new ErroRadarData("Falha desconhecida no transporte.");
+  }
+
+  /**
+   * Rota publica, fora da `/api/v2` (o CEP gratuito): sem token, sem repeticao. O caminho e
+   * relativo a `/api`, que sai da `base` configurada sem o `/v2` do fim. 404 volta `null`,
+   * porque ali "nao existe" e resposta, e nao erro.
+   */
+  async publico<T = Record<string, unknown>>(caminho: string): Promise<T | null> {
+    const url = `${this.config.base.replace(/\/v2$/, "")}/${caminho.replace(/^\/+/, "")}`;
+    const abortar = new AbortController();
+    const relogio = setTimeout(() => abortar.abort(), this.config.timeoutMs);
+
+    let resposta: Response;
+    try {
+      resposta = await this.config.fetch(url, {
+        method: "GET",
+        headers: { Accept: "application/json", "User-Agent": userAgent() },
+        signal: abortar.signal,
+      });
+    } catch (e) {
+      throw new FalhaDeRede(
+        `Não foi possível falar com o RadarData: ${e instanceof Error ? e.message : String(e)}`,
+        "falha_de_rede",
+        null,
+        {},
+        { cause: e },
+      );
+    } finally {
+      clearTimeout(relogio);
+    }
+
+    if (resposta.status === 404) return null;
+
+    return (await this.interpretar(resposta)) as T;
   }
 
   /**
