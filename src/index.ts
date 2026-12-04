@@ -1,6 +1,7 @@
 import { type Configuracao, resolver } from "./configuracao.js";
 import { Analises } from "./recursos/analises.js";
 import { Catalogo } from "./recursos/catalogo.js";
+import { Cep } from "./recursos/cep.js";
 import { Certificados } from "./recursos/certificados.js";
 import { Consultas } from "./recursos/consultas.js";
 import { Fluxos } from "./recursos/fluxos.js";
@@ -21,6 +22,9 @@ import { Transporte } from "./transporte.js";
  *
  * const radar = new RadarData({ token: process.env.RADARDATA_TOKEN! });
  * const saldo = await radar.catalogo.saldo();
+ *
+ * // CEP gratuito, sem token:
+ * const endereco = await new RadarData().cep.buscar("01001-000");
  * ```
  *
  * O token e o de API, criado no painel, e NAO o de sessao do painel. Ele
@@ -59,7 +63,10 @@ export class RadarData {
 
   readonly webhooks: Webhooks;
 
-  constructor(config: Configuracao) {
+  /** CEP gratuito, no formato do OpenCEP. Nao precisa de token nem gasta saldo. */
+  readonly cep: Cep;
+
+  constructor(config: Configuracao = {}) {
     const t = new Transporte(resolver(config));
 
     this.catalogo = new Catalogo(t);
@@ -74,6 +81,7 @@ export class RadarData {
     this.monitoramentosJudiciais = new MonitoramentosJudiciais(t);
     this.certificados = new Certificados(t);
     this.webhooks = new Webhooks(t);
+    this.cep = new Cep(t);
   }
 }
 
@@ -81,7 +89,7 @@ export { type Arquivo, chaveIdempotencia } from "./transporte.js";
 export { confereAssinatura, exigirAssinatura } from "./webhooks/assinatura.js";
 export { emReais } from "./dados.js";
 export type { Configuracao } from "./configuracao.js";
-export type { Saldo, Servico, SessaoVerify } from "./dados.js";
+export type { Endereco, Saldo, Servico, SessaoVerify } from "./dados.js";
 export {
   Conflito,
   EntradaInvalida,
@@ -97,6 +105,7 @@ export {
 export { Analises } from "./recursos/analises.js";
 export { type Autenticacao, Certificados } from "./recursos/certificados.js";
 export { Catalogo } from "./recursos/catalogo.js";
+export { Cep } from "./recursos/cep.js";
 export { Consultas } from "./recursos/consultas.js";
 export { Documentos, TIPOS_DE_DOCUMENTO, type TipoDeDocumento } from "./recursos/documentos.js";
 export { Eventos } from "./recursos/eventos.js";

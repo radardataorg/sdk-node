@@ -1,7 +1,10 @@
 /** O que o SDK precisa saber para falar com o RadarData. */
 export interface Configuracao {
-  /** Token de API da empresa, criado no painel. Nunca o de sessao do painel. */
-  token: string;
+  /**
+   * Token de API da empresa, criado no painel. Nunca o de sessao do painel.
+   * Sem ele, so o que e gratuito funciona (`cep`); o resto volta `NaoAutenticado`.
+   */
+  token?: string;
   /** Base da api. Trocavel para apontar o SDK a um ambiente seu. */
   base?: string;
   /** Milissegundos de espera por resposta. */
@@ -16,17 +19,16 @@ export interface Configuracao {
   fetch?: typeof globalThis.fetch;
 }
 
-export const VERSAO = "0.10.0";
+export const VERSAO = "0.11.0";
 
 /** @internal */
 export interface ConfigResolvida extends Required<Omit<Configuracao, "fetch">> {
+  token: string;
   fetch: typeof globalThis.fetch;
 }
 
 /** @internal */
-export function resolver(c: Configuracao): ConfigResolvida {
-  if (!c.token) throw new Error("RadarData: token de API é obrigatório.");
-
+export function resolver(c: Configuracao = {}): ConfigResolvida {
   const buscar = c.fetch ?? globalThis.fetch;
   if (typeof buscar !== "function") {
     throw new Error(
@@ -35,7 +37,7 @@ export function resolver(c: Configuracao): ConfigResolvida {
   }
 
   return {
-    token: c.token,
+    token: c.token ?? "",
     base: (c.base ?? "https://api.radardata.com.br/api/v2").replace(/\/+$/, ""),
     timeoutMs: c.timeoutMs ?? 30_000,
     tentativas: c.tentativas ?? 3,

@@ -2,7 +2,7 @@
 
 SDK oficial do [RadarData](https://radardata.com.br) para Node 18+, em
 TypeScript, **sem dependência em tempo de execução**. Embrulha a API pública
-(`/api/v2`): consultas, Verify (verificação de identidade), Motor de Análises,
+(`/api/v2`): consultas, CEP gratuito, Verify (verificação de identidade), Motor de Análises,
 mensagens (SMS, WhatsApp, Messenger e Instagram), eventos, registro de operações e webhooks.
 
 A API continua disponível para quem preferir chamá-la direto. Este pacote
@@ -34,6 +34,37 @@ Funciona em ESM e em CommonJS:
 ```js
 const { RadarData } = require("@radardata/sdk");
 ```
+
+## CEP (gratuito)
+
+Consulta de CEP sem token e sem gastar saldo, no mesmo formato do OpenCEP.
+Funciona até sem conta no RadarData:
+
+```ts
+import { RadarData } from "@radardata/sdk";
+
+const endereco = await new RadarData().cep.buscar("01001-000");
+
+if (endereco === null) {
+  // o CEP não existe
+} else {
+  console.log(endereco.logradouro);  // Praça da Sé
+  console.log(endereco.localidade);  // São Paulo
+  console.log(endereco.uf);          // SP
+  console.log(endereco.ibge);        // 3550308
+}
+```
+
+- Aceita `01001000` e `01001-000`. Outro formato volta `EntradaInvalida`
+  (`cep_invalido`) sem sair para a rede.
+- CEP que não existe volta `null`, e não exceção.
+- `ErroDoServidor` (503) quer dizer que nenhuma fonte respondeu naquele
+  momento. Não é o mesmo que "não existe": tente de novo depois.
+- O limite é de 60 consultas por minuto por IP. Acima disso vem
+  `MuitasTentativas`, e o SDK não repete sozinho.
+
+Campo que a fonte não tem vem como texto vazio, nunca `null`. Sem token, as
+outras chamadas falham com `NaoAutenticado` antes de sair para a rede.
 
 ## Consultas
 

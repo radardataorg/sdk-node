@@ -175,7 +175,12 @@ describe("transporte", () => {
     expect(sessao.resultado).toBeNull();
   });
 
-  it("token vazio nao deixa o SDK ser construido", () => {
-    expect(() => new RadarData({ token: "" })).toThrow(/token de API/i);
+  // Desde a 0.11.0 o SDK nasce sem token, por causa do CEP gratuito. O token esquecido ainda
+  // aparece na hora: a primeira chamada que precisa dele falha antes de sair para a rede.
+  it("token vazio falha na primeira chamada que precisa dele, sem ir a rede", async () => {
+    let chamou = false;
+    const radar = new RadarData({ token: "", fetch: (async () => { chamou = true; return new Response("{}"); }) as typeof fetch });
+    await expect(radar.catalogo.saldo()).rejects.toThrow(/token de API/i);
+    expect(chamou).toBe(false);
   });
 });
