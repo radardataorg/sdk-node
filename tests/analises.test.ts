@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MuitasTentativas, RadarData } from "../src/index.js";
+import { Conflito, MuitasTentativas, RadarData } from "../src/index.js";
 import { paraSessao } from "../src/dados.js";
 
 /**
@@ -97,5 +97,60 @@ describe("sessao do Verify", () => {
     expect(paraSessao({ session_id: "s", valor_total_centavos: 990, custo_total_centavos: 990 }).valorCentavos).toBe(990);
     expect(paraSessao({ session_id: "s", custo_total_centavos: 450 }).valorCentavos).toBe(450);
     expect(paraSessao({ session_id: "s" }).valorCentavos).toBe(0);
+  });
+});
+
+describe("link do Verify da analise (D-0149)", () => {
+  it("renovarVerify manda o prazo para a rota da analise", async () => {
+    const { radar, chamadas } = falso([
+      json({ data: { id: "a1", pendencia: { tipo: "verify", expires_at: "2026-12-08T17:53:09-03:00" } } }),
+    ]);
+
+    const r = await radar.analises.renovarVerify("a1", 1440);
+
+    expect(chamadas[0]).toMatchObject({ metodo: "POST", url: "https://api.exemplo/api/v2/analises/a1/verify/renovar" });
+    expect(chamadas[0]!.corpo).toEqual({ expires_in_minutes: 1440 });
+    expect((r.pendencia as { expires_at: string }).expires_at).toBe("2026-12-08T17:53:09-03:00");
+  });
+
+  it("renovarVerify sem prazo nao manda corpo", async () => {
+    const { radar, chamadas } = falso([json({ data: { id: "a1" } })]);
+
+    await radar.analises.renovarVerify("a1");
+
+    expect(chamadas[0]!.corpo).toBeNull();
+  });
+
+  it("novoLinkVerify devolve o link novo", async () => {
+    const { radar, chamadas } = falso([
+      json({ data: { id: "a1", estado: "COLETA", pendencia: { tipo: "verify", session_id: "s2", url: "https://v/s/novo" } } }),
+    ]);
+
+    const r = await radar.analises.novoLinkVerify("a1");
+
+    expect(chamadas[0]).toMatchObject({ metodo: "POST", url: "https://api.exemplo/api/v2/analises/a1/verify/novo" });
+    expect((r.pendencia as { url: string }).url).toBe("https://v/s/novo");
+  });
+
+  it("recusado vira Conflito com o codigo", async () => {
+    const { radar } = falso([
+      json({ error: { code: "verificacao_nao_refazivel", message: "A verificação de identidade desta análise foi aprovada." } }, 409),
+    ]);
+
+    await expect(radar.analises.novoLinkVerify("a1")).rejects.toMatchObject({ codigo: "verificacao_nao_refazivel" });
+    await expect(radar.analises.novoLinkVerify("a1")).rejects.toBeInstanceOf(Conflito);
+  });
+
+  it("verify.renovar manda o prazo e devolve a sessao", async () => {
+    const { radar, chamadas } = falso([
+      json({ session_id: "s1", url: "https://v/s/x", status: "pending", expires_at: "2026-12-08T10:00:00-03:00" }),
+    ]);
+
+    const s = await radar.verify.renovar("s1", 120);
+
+    expect(chamadas[0]).toMatchObject({ metodo: "POST", url: "https://api.exemplo/api/v2/verify/sessions/s1/renew" });
+    expect(chamadas[0]!.corpo).toEqual({ expires_in_minutes: 120 });
+    expect(s.url).toBe("https://v/s/x");
+    expect(s.expiraEm).toBe("2026-12-08T10:00:00-03:00");
   });
 });

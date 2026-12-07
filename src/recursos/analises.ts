@@ -59,6 +59,31 @@ export class Analises {
     return this.t.pedir("POST", `analises/${encodeURIComponent(id)}/decisao`, { corpo });
   }
 
+  /**
+   * Renova o link de verificacao da analise que espera o titular
+   * (`pendencia.tipo` = `verify`): o mesmo link, com prazo novo contado de
+   * agora. Sem `minutos`, vale a validade do fluxo; entre 5 e 1440. Nao
+   * cobra nada. O prazo novo vem em `pendencia.expires_at`.
+   */
+  async renovarVerify(id: string, minutos?: number): Promise<Record<string, unknown>> {
+    const corpo = minutos !== undefined ? { expires_in_minutes: minutos } : null;
+    return this.t.pedir("POST", `analises/${encodeURIComponent(id)}/verify/renovar`, { corpo });
+  }
+
+  /**
+   * Link novo de verificacao para a analise que fechou porque o titular
+   * deixou o link vencer, cancelou ou nao passou. A analise volta para a
+   * verificacao sem refazer o que veio antes e sem cobrar o produto de novo;
+   * a sessao nova cobra so o que o titular fizer nela. O link vem em
+   * `pendencia.url` nesta resposta.
+   *
+   * Vale para analise REPROVADA ou REVISAO ate 7 dias depois de criada.
+   * Verificacao aprovada ou em revisao manual responde `Conflito`.
+   */
+  async novoLinkVerify(id: string): Promise<Record<string, unknown>> {
+    return this.t.pedir("POST", `analises/${encodeURIComponent(id)}/verify/novo`);
+  }
+
   async monitorar(
     slug: string,
     campos: Record<string, unknown>,

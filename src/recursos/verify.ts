@@ -37,4 +37,16 @@ export class Verify {
   async cancelar(id: string): Promise<SessaoVerify> {
     return paraSessao(await this.t.pedir("POST", `verify/sessions/${encodeURIComponent(id)}/cancel`));
   }
+
+  /**
+   * Mesmo link, prazo novo. O prazo conta de agora; sem `minutos`, vale a
+   * validade do fluxo. Entre 5 e 1440 minutos. Nao cobra nada.
+   *
+   * Sessao ja encerrada (venceu, concluiu, cancelou) responde `Conflito`
+   * (`sessao_nao_renovavel`): crie outra.
+   */
+  async renovar(id: string, minutos?: number): Promise<SessaoVerify> {
+    const corpo = minutos !== undefined ? { expires_in_minutes: minutos } : null;
+    return paraSessao(await this.t.pedir("POST", `verify/sessions/${encodeURIComponent(id)}/renew`, { corpo }));
+  }
 }
