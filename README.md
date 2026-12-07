@@ -169,7 +169,8 @@ if (atual.status === "completed" && atual.resultado === "APROVADO") {
 > ele antes de criar outra.
 
 O link está para vencer? Renove: é o **mesmo link**, com prazo novo contado de
-agora (5 a 1440 minutos; sem o número, a validade do fluxo). Não cobra nada.
+agora (5 a 1440 minutos; sem o número, a validade do fluxo), e nunca passa de 7
+dias de vida. Não cobra nada. Se a sessão é de uma análise, ela ganha o mesmo prazo.
 
 ```ts
 const renovada = await radar.verify.renovar(sessao.id, 1440);
@@ -259,9 +260,11 @@ const link = (r.pendencia as { url: string }).url;   // mande para o titular
 ```
 
 Depois chegam `analise.pendente` e `analise.decidida` de novo, com o mesmo `id`.
-Vale para análise `REPROVADA` ou `REVISAO` até 7 dias depois de criada. Com a
-verificação aprovada ou em revisão manual vem `Conflito`
-(`verificacao_nao_refazivel`).
+Vale para análise `REPROVADA`, até 7 dias depois de criada e até 3 links novos
+por análise. Não vale quando a verificação foi aprovada ou está em revisão
+manual, nem para análise em `REVISAO`, que alguém está conferindo à mão.
+Nesses casos vem `Conflito`, com o código dizendo qual (`verificacao_nao_refazivel`,
+`nao_permitido`, `limite_de_links` ou `prazo_encerrado`).
 
 ### Seus próprios fluxos
 

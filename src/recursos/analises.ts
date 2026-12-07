@@ -77,8 +77,9 @@ export class Analises {
    * a sessao nova cobra so o que o titular fizer nela. O link vem em
    * `pendencia.url` nesta resposta.
    *
-   * Vale para analise REPROVADA ou REVISAO ate 7 dias depois de criada.
-   * Verificacao aprovada ou em revisao manual responde `Conflito`.
+   * Vale para analise REPROVADA, ate 7 dias depois de criada e ate 3 links
+   * novos por analise. Verificacao aprovada ou em revisao manual, e analise
+   * em REVISAO, respondem `Conflito`.
    */
   async novoLinkVerify(id: string): Promise<Record<string, unknown>> {
     return this.t.pedir("POST", `analises/${encodeURIComponent(id)}/verify/novo`);
