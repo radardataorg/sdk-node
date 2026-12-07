@@ -260,6 +260,8 @@ const link = (r.pendencia as { url: string }).url;   // mande para o titular
 ```
 
 Depois chegam `analise.pendente` e `analise.decidida` de novo, com o mesmo `id`.
+A análise reaberta já tinha sido decidida e paga: se a segunda rodada vencer ou
+der erro, o valor não é estornado.
 Vale para análise `REPROVADA`, até 7 dias depois de criada e até 3 links novos
 por análise. Não vale quando a verificação foi aprovada ou está em revisão
 manual, nem para análise em `REVISAO`, que alguém está conferindo à mão.
