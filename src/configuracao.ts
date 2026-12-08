@@ -19,7 +19,7 @@ export interface Configuracao {
   fetch?: typeof globalThis.fetch;
 }
 
-export const VERSAO = "0.12.0";
+export const VERSAO = "0.13.0";
 
 /** @internal */
 export interface ConfigResolvida extends Required<Omit<Configuracao, "fetch">> {

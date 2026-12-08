@@ -1,18 +1,39 @@
 import { type Transporte, chaveIdempotencia } from "../transporte.js";
 import type { Pagina } from "./monitoramentos-judiciais.js";
 
+/**
+ * Uma mensagem como a api devolve (no envio, no `obter` e nos webhooks `mensagem.*`).
+ * No SMS tambem `entregue_em`. No WhatsApp, Messenger e Instagram tambem `direcao`, `conexao` (o `id` do numero, da pagina
+ * ou do perfil por onde saiu ou chegou, que e o `de` da resposta), `entregue_em` e `lida_em`.
+ * No WhatsApp ainda `janela` (veja `JanelaDeAtendimento`) e `modelo_categoria` (veja
+ * `CategoriaDeModelo`, `null` em texto livre).
+ */
+export interface Mensagem {
+  id: string;
+  canal: CanalDeMensagem;
+  /** Mascarado. */
+  para: string;
+  status: StatusDeMensagem;
+  erro: string | null;
+  /**
+   * O que saiu do saldo NESTA mensagem, em centavos inteiros. No SMS, que custa R$ 0,099,
+   * vale 9 ou 10: a fracao de centavo se acumula e o total fecha com o extrato.
+   */
+  preco: number;
+  /** O preco unitario em milesimos de real: 99 e R$ 0,099. */
+  preco_milesimos: number;
+  [campo: string]: unknown;
+}
+
 /** O resultado do envio: a mensagem e o saldo depois dela. */
 export interface EnvioDeMensagem {
+  readonly mensagem: Mensagem;
   /**
-   * `id`, `canal`, `para` (mascarado), `status` (veja `StatusDeMensagem`), `erro`, `preco`...
-   * No SMS tambem `entregue_em`. No WhatsApp, Messenger e Instagram tambem `direcao`, `conexao` (o `id` do numero, da pagina
-   * ou do perfil por onde saiu ou chegou, que e o `de` da resposta), `entregue_em` e `lida_em`.
-   * No WhatsApp ainda `janela` (veja `JanelaDeAtendimento`) e `modelo_categoria` (veja
-   * `CategoriaDeModelo`, `null` em texto livre).
+   * `saldo` e `preco` em centavos (o `preco` e o que saiu do saldo nesta mensagem),
+   * `preco_milesimos` (o preco unitario em milesimos de real, 99 = R$ 0,099) e `sandbox`.
+   * No WhatsApp, `preco` vale tambem para texto livre.
    */
-  readonly mensagem: Record<string, unknown>;
-  /** `saldo` e `preco` em centavos, e `sandbox`. No WhatsApp, `preco` vale tambem para texto livre. */
-  readonly meta: { saldo?: number; preco?: number; sandbox?: boolean };
+  readonly meta: { saldo?: number; preco?: number; preco_milesimos?: number; sandbox?: boolean };
 }
 
 /**
@@ -269,7 +290,8 @@ export type EtiquetaDeMensagem = "atendimento_humano";
 /**
  * Mensagens: SMS, WhatsApp, Messenger e Instagram no mesmo metodo, mudando so o `canal`.
  * Escopo `mensagens`, que NAO vem ligado por padrao no token. O SMS GASTA SALDO por
- * mensagem aceita; o que falha volta para o saldo. O WhatsApp cobra R$ 0,03 por mensagem
+ * mensagem aceita, R$ 0,099 cada (`preco_milesimos` = 99); o saldo segue em centavos, entao
+ * cada SMS debita 9 ou 10 centavos (`preco`). O que falha volta para o saldo. O WhatsApp cobra R$ 0,03 por mensagem
  * enviada ou recebida, e a tarifa da Meta vai direto na conta de WhatsApp do cliente.
  * Messenger e Instagram nao cobram por mensagem: cada pagina ou perfil conectado paga uma
  * mensalidade.
@@ -325,7 +347,7 @@ export class Mensagens {
     if (opcoes.de) corpo.de = opcoes.de;
     if (opcoes.etiqueta) corpo.etiqueta = opcoes.etiqueta;
 
-    const r = await this.t.pedir<{ data: Record<string, unknown>; meta: EnvioDeMensagem["meta"] }>("POST", "mensagens", {
+    const r = await this.t.pedir<{ data: Mensagem; meta: EnvioDeMensagem["meta"] }>("POST", "mensagens", {
       corpo,
       chaveIdempotencia: opcoes.chave || chaveIdempotencia(),
       envelope: true,
@@ -433,7 +455,7 @@ export class Mensagens {
   }
 
   /** Uma mensagem, com o `texto` enviado. Depois de 30 dias o texto vem `null`. */
-  async obter(id: string): Promise<Record<string, unknown>> {
-    return this.t.pedir("GET", `mensagens/${encodeURIComponent(id)}`);
+  async obter(id: string): Promise<Mensagem> {
+    return this.t.pedir<Mensagem>("GET", `mensagens/${encodeURIComponent(id)}`);
   }
 }

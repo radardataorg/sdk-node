@@ -128,6 +128,7 @@ export {
   type EventoDeQualidadeDeModelo,
   type JanelaDeAtendimento,
   type LimiteNumero,
+  type Mensagem,
   Mensagens,
   type ModeloDeMensagem,
   type ModeloWhatsapp,

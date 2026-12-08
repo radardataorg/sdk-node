@@ -40,19 +40,22 @@ function falso(respostas: Array<() => Response>) {
 const json = (corpo: unknown, status = 200) => () =>
   new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } });
 
-const ACEITA = { id: "k3x9q2m7v1w8z4t6r0p5n2bc", canal: "sms", para: "(11) *****-9999", status: "aceita", erro: null, preco: 40 };
+const ACEITA = { id: "k3x9q2m7v1w8z4t6r0p5n2bc", canal: "sms", para: "(11) *****-9999", status: "aceita", erro: null, preco: 10, preco_milesimos: 99 };
 
 describe("mensagens", () => {
   it("envia SMS com a chave dada e devolve a mensagem e o saldo", async () => {
-    const { radar, chamadas } = falso([json({ data: ACEITA, meta: { saldo: 9960, preco: 40, sandbox: false } }, 201)]);
+    const { radar, chamadas } = falso([json({ data: ACEITA, meta: { saldo: 9990, preco: 10, preco_milesimos: 99, sandbox: false } }, 201)]);
 
     const r = await radar.mensagens.enviar("+5511999999999", "Seu codigo e 482913.", { chave: "pedido-1-codigo" });
 
     expect(chamadas[0]).toMatchObject({ metodo: "POST", url: "https://api.exemplo/api/v2/mensagens" });
     expect(chamadas[0]!.corpo).toEqual({ canal: "sms", para: "+5511999999999", texto: "Seu codigo e 482913." });
     expect(chamadas[0]!.cabecalhos["Idempotency-Key"]).toBe("pedido-1-codigo");
+    expect(r.meta.saldo).toBe(9990);
+    expect(r.meta.preco).toBe(10);
+    expect(r.meta.preco_milesimos).toBe(99);
     expect(r.mensagem.status).toBe("aceita");
-    expect(r.meta.saldo).toBe(9960);
+    expect(r.mensagem.preco_milesimos).toBe(99);
   });
 
   it("sem chave gera uma, e repete com a mesma depois de 503", async () => {
@@ -102,7 +105,8 @@ describe("mensagens", () => {
 
     expect(status).toBe("nao_entregue");
     expect(uma.erro).toBeNull();
-    expect(uma.preco).toBe(40);
+    expect(uma.preco).toBe(10);
+    expect(uma.preco_milesimos).toBe(99);
   });
 });
 
