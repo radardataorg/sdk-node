@@ -74,4 +74,18 @@ describe("monitoramentos judiciais", () => {
     expect(cpf).toMatchObject({ rota: "/api/v2/cpf", monitoramento: false });
     expect(mon).toMatchObject({ rota: "/api/v2/monitoramentos-judiciais", monitoramento: true });
   });
+
+  it("catalogo traz o preco em milesimos (D-0150)", async () => {
+    const { radar } = falso([
+      json({ data: [
+        { slug: "sms", preco: 10, preco_milesimos: 99, rota: "/api/v2/mensagens" },
+        { slug: "cpf", preco: 10, rota: "/api/v2/cpf" },
+      ] }),
+    ]);
+
+    const [sms, cpf] = await radar.catalogo.servicos();
+
+    expect(sms.precoMilesimos).toBe(99);
+    expect(cpf.precoMilesimos).toBe(100);
+  });
 });
