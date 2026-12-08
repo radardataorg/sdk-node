@@ -306,9 +306,10 @@ meta.saldo;                // em centavos
 - **Preço**: o saldo é em centavos inteiros e o SMS custa R$ 0,099, então cada
   mensagem debita 9 ou 10 centavos e a fração se acumula: dez SMS saem R$ 0,99.
   `preco` (na mensagem e em `meta.preco`) é o que saiu do saldo **nesta**
-  mensagem e fecha com o extrato; `preco_milesimos` (na mensagem e em
-  `meta.preco_milesimos`) é o preço unitário, 99. Os webhooks `mensagem.*` trazem
-  os dois campos.
+  mensagem; `preco_milesimos` (na mensagem e em `meta.preco_milesimos`) é o
+  preço unitário, 99. Os webhooks `mensagem.*` trazem os dois campos. A referência
+  do total é o extrato: quando um SMS falha, a devolução é recalculada (9 ou 10)
+  para o total continuar exato, e pode diferir em 1 centavo do `preco` dele.
 
 - Até 160 caracteres. **Acento sai** antes do envio e **emoji recusa** a
   mensagem (`EntradaInvalida`, `codigo` = `texto_invalido`), sem cobrar.

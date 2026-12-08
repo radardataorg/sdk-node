@@ -17,7 +17,8 @@ export interface Mensagem {
   erro: string | null;
   /**
    * O que saiu do saldo NESTA mensagem, em centavos inteiros. No SMS, que custa R$ 0,099,
-   * vale 9 ou 10: a fracao de centavo se acumula e o total fecha com o extrato.
+   * vale 9 ou 10: a fracao de centavo se acumula. A referencia do total e o extrato: num
+   * estorno a devolucao e recalculada e pode diferir em 1 centavo deste valor.
    */
   preco: number;
   /** O preco unitario em milesimos de real: 99 e R$ 0,099. */
