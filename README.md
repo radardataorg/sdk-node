@@ -321,7 +321,8 @@ meta.saldo;                // em centavos
 - `envio_incerto` (`ErroDoServidor`, 504): não confirmamos se saiu e não foi
   cobrado. Reenviar com chave nova pode fazer a pessoa receber duas.
 - `limite_destino` e `limite_diario` (`MuitasTentativas`): 5 por número por
-  hora e 1.000 por conta por dia.
+  hora e 1.000 por conta por dia, somando SMS e WhatsApp, avulsos e de lote. A
+  sua conta pode ter outros limites: fale com o comercial.
 - Os avisos chegam pelos webhooks `mensagem.aceita`, `mensagem.entregue`,
   `mensagem.nao_entregue` e `mensagem.falhou`.
 - **A resposta se perdeu?** O erro traz a chave usada em `erro.chaveIdempotencia`.
@@ -334,6 +335,51 @@ meta.saldo;                // em centavos
 const { data, meta: paginacao } = await radar.mensagens.listar(1, 25); // sem o texto
 const uma = await radar.mensagens.obter(id);                           // com o texto, por 30 dias
 ```
+
+### Envio em lote
+
+Uma lista de números numa chamada só, em SMS ou em WhatsApp (só com modelo
+aprovado). A api valida e enfileira: os números saem depois, um por vez, no
+ritmo da conta, e **cada um é cobrado só quando sai**, pelo mesmo preço do envio
+avulso. Cada número chega nos webhooks `mensagem.*` como no `enviar`.
+
+```ts
+const lote = await radar.mensagens.enviarLote(
+  ["+5511999999999", "(21) 98888-7777"],
+  { texto: "Sua fatura vence amanhã.", chave: "campanha-dezembro" },
+);
+lote.status;              // "processando"
+lote.contagem.pendente;   // 2
+
+// WhatsApp: o modelo vale para todos, e cada número pode trazer os parâmetros dele.
+await radar.mensagens.enviarLote(
+  [{ para: "+5511999999999", parametros: ["Ana"] }, { para: "+5521988887777", parametros: ["Bruno"] }],
+  { canal: "whatsapp", modelo: { nome: "aviso_fatura" }, chave: "campanha-dezembro-wa" },
+);
+
+await radar.mensagens.lote(lote.id);                                     // a contagem atualizada
+await radar.mensagens.numerosDoLote(lote.id, { status: "sem_saldo" });   // número a número
+await radar.mensagens.cancelarLote(lote.id);                             // para o que falta
+```
+
+- **Ritmo**: até 10 envios por minuto, se a conta não tiver outro limite, somando
+  todos os lotes dela. Para ir mais devagar, `ritmo: { por_minuto: 5 }` ou
+  `ritmo: { intervalo_segundos: 30 }`. Mais rápido que o máximo volta
+  `EntradaInvalida` com `ritmo_invalido`. Ir devagar ajuda a cuidar da reputação
+  do seu número.
+- **Limites**: até 10.000 números por lote e 5 lotes por hora
+  (`MuitasTentativas`, `limite_lotes`). O teto do dia vale também para o lote.
+- **Número inválido ou repetido** fica `ignorado`, e o resto segue.
+- **Sem saldo**: o número não sai e não paga. Conforme a conta, o lote fecha
+  como `parcial` ou fica `pausado` (com `motivo: "sem_saldo"`) e continua
+  sozinho quando o saldo entra. Se não entrar até `pausa_expira_em`, fecha
+  `parcial`.
+- **Teto do dia**: conforme a conta, o lote fica `pausado` com
+  `motivo: "limite_diario"` e continua em `retido_ate`, ou fecha `parcial`.
+- `envio_incerto` num número quer dizer que não confirmamos se saiu: ele não é
+  reenviado, e não foi cobrado.
+- A chave é **gerada** quando você não passa uma; repetir com a mesma chave
+  devolve o mesmo lote, sem mandar nada de novo.
 
 ### WhatsApp
 
