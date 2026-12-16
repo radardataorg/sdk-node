@@ -370,6 +370,10 @@ await radar.mensagens.cancelarLote(lote.id);                             // para
 - **Limites**: até 10.000 números por lote e 5 lotes por hora
   (`MuitasTentativas`, `limite_lotes`). O teto do dia vale também para o lote.
 - **Número inválido ou repetido** fica `ignorado`, e o resto segue.
+- **Prazo**: todo lote tem 7 dias para terminar; o que faltar fica `cancelado` e
+  o lote fecha `parcial`. Lista que não cabe no teto do dia dentro do prazo é
+  recusada (`lote_invalido`).
+- **Token de teste**: nada sai nem é cobrado, e a lista vai até 100 números.
 - **Sem saldo**: o número não sai e não paga. Conforme a conta, o lote fecha
   como `parcial` ou fica `pausado` (com `motivo: "sem_saldo"`) e continua
   sozinho quando o saldo entra. Se não entrar até `pausa_expira_em`, fecha
