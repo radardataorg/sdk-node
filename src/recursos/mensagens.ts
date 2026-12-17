@@ -288,6 +288,76 @@ export type CanalDeMensagem = "sms" | "whatsapp" | "messenger" | "instagram";
  */
 export type EtiquetaDeMensagem = "atendimento_humano";
 
+/** Um numero do lote: o celular, ou o celular com os parametros do modelo so dele (WhatsApp). */
+export type DestinatarioDoLote = string | { para: string; parametros?: string[] };
+
+/**
+ * O ritmo pedido para o lote, mais devagar que o maximo da conta (10 por minuto, se a conta
+ * nao tiver outro). Pedir mais rapido que o maximo volta `EntradaInvalida` com `ritmo_invalido`.
+ */
+export type RitmoDoLote = { por_minuto: number } | { intervalo_segundos: number };
+
+/**
+ * O status do lote. `pausado` espera saldo ou a virada do dia (`motivo`: `sem_saldo` ou
+ * `limite_diario`); `parcial` terminou com numeros que nao sairam; `interrompido` parou por
+ * um erro da conta inteira (`erro`).
+ */
+export type StatusDoLote = "processando" | "pausado" | "concluido" | "parcial" | "cancelado" | "interrompido";
+
+/** O que aconteceu com cada numero do lote. `ignorado` e numero invalido ou repetido na lista. */
+export type StatusDoNumeroDoLote =
+  | "pendente"
+  | "processando"
+  | "aceita"
+  | "falhou"
+  | "ignorado"
+  | "sem_saldo"
+  | "envio_incerto"
+  | "limite_destino"
+  | "limite_diario"
+  | "cancelado";
+
+/** Um lote como a api devolve. */
+export interface Lote {
+  id: string;
+  canal: "sms" | "whatsapp";
+  status: StatusDoLote;
+  motivo: "sem_saldo" | "limite_diario" | null;
+  erro: string | null;
+  /** Quantos numeros vieram na lista, inclusive os ignorados. */
+  total: number;
+  /** Quantos numeros em cada situacao. */
+  contagem: Record<StatusDoNumeroDoLote, number>;
+  /** O intervalo pedido entre dois envios, ou `null` no maximo da conta. */
+  intervalo_segundos: number | null;
+  pausado_em: string | null;
+  /** Se o lote pausado nao voltar ate aqui, fecha como `parcial`. */
+  pausa_expira_em: string | null;
+  /** No `limite_diario`: quando o envio volta. */
+  retido_ate: string | null;
+  criado_em: string;
+  finalizado_em: string | null;
+  sandbox: boolean;
+  [campo: string]: unknown;
+}
+
+/** Um numero do lote: `mensagem_id` e o `id` da mensagem, que chega tambem nos webhooks `mensagem.*`. */
+export interface NumeroDoLote {
+  ordem: number;
+  /** Mascarado. */
+  para: string | null;
+  status: StatusDoNumeroDoLote;
+  erro: string | null;
+  mensagem_id: string | null;
+  processado_em: string | null;
+}
+
+/** Uma pagina dos numeros de um lote. */
+export interface PaginaDoLote {
+  readonly data: NumeroDoLote[];
+  readonly meta: { pagina?: number; paginas?: number; total?: number };
+}
+
 /**
  * Mensagens: SMS, WhatsApp, Messenger e Instagram no mesmo metodo, mudando so o `canal`.
  * Escopo `mensagens`, que NAO vem ligado por padrao no token. O SMS GASTA SALDO por
@@ -354,6 +424,75 @@ export class Mensagens {
       envelope: true,
     });
     return { mensagem: r.data, meta: r.meta ?? {} };
+  }
+
+  /**
+   * Manda SMS ou WhatsApp para uma lista de numeros numa chamada so. A api so valida e
+   * enfileira: os numeros saem depois, um por vez, no ritmo da conta (10 por minuto se ela nao
+   * tiver outro), e cada um chega no webhook `mensagem.*` como no `enviar`. Volta o lote com
+   * `status: "processando"`; acompanhe por `lote` ou `numerosDoLote`.
+   *
+   * Cada numero e cobrado so quando sai, como no `enviar`. Sem saldo, o numero nao sai e nao
+   * paga, e o lote fecha `parcial` ou pausa ate o saldo entrar, conforme a conta. Numero
+   * invalido ou repetido fica `ignorado`, e o resto segue. No WhatsApp o lote e so com modelo
+   * aprovado, e cada numero pode trazer os `parametros` dele.
+   *
+   * A chave de idempotencia e GERADA quando voce nao passa uma: repetir com a mesma chave
+   * devolve o mesmo lote, sem mandar nada de novo. Passe uma chave sua ligada a campanha.
+   */
+  async enviarLote(
+    destinatarios: DestinatarioDoLote[],
+    conteudo: {
+      canal?: "sms" | "whatsapp";
+      /** SMS: o texto, ate 160 caracteres. */
+      texto?: string;
+      /** WhatsApp: o modelo aprovado. Os `parametros` dele valem para quem nao trouxer os seus. */
+      modelo?: ModeloDeMensagem;
+      /** WhatsApp: o `id` do numero conectado por onde sai. */
+      de?: string;
+      ritmo?: RitmoDoLote;
+      chave?: string;
+    },
+  ): Promise<Lote> {
+    const corpo: Record<string, unknown> = { canal: conteudo.canal ?? "sms", destinatarios };
+    if (conteudo.modelo) corpo.modelo = { idioma: "pt_BR", parametros: [], ...conteudo.modelo };
+    else corpo.texto = conteudo.texto ?? "";
+    if (conteudo.de) corpo.de = conteudo.de;
+    if (conteudo.ritmo) corpo.ritmo = conteudo.ritmo;
+
+    return this.t.pedir<Lote>("POST", "mensagens/lotes", {
+      corpo,
+      chaveIdempotencia: conteudo.chave || chaveIdempotencia(),
+    });
+  }
+
+  /** Um lote, com quantos numeros em cada situacao. */
+  async lote(id: string): Promise<Lote> {
+    return this.t.pedir<Lote>("GET", `mensagens/lotes/${encodeURIComponent(id)}`);
+  }
+
+  /** Os lotes da conta, do mais novo para o mais antigo. */
+  async lotes(pagina = 1, porPagina = 25): Promise<Pagina> {
+    return this.t.pedir<Pagina>("GET", "mensagens/lotes", { query: { page: pagina, per_page: porPagina }, envelope: true });
+  }
+
+  /** Os numeros de um lote, na ordem da lista, com o status e o erro de cada um. */
+  async numerosDoLote(
+    id: string,
+    opcoes: { status?: StatusDoNumeroDoLote; pagina?: number; porPagina?: number } = {},
+  ): Promise<PaginaDoLote> {
+    return this.t.pedir<PaginaDoLote>("GET", `mensagens/lotes/${encodeURIComponent(id)}/itens`, {
+      query: { status: opcoes.status, page: opcoes.pagina ?? 1, per_page: opcoes.porPagina ?? 100 },
+      envelope: true,
+    });
+  }
+
+  /**
+   * Para o lote: o numero que ja esta saindo termina, e os que faltam ficam `cancelado`, sem
+   * cobrar. Lote que ja terminou volta `Conflito` com `lote_finalizado`.
+   */
+  async cancelarLote(id: string): Promise<Lote> {
+    return this.t.pedir<Lote>("POST", `mensagens/lotes/${encodeURIComponent(id)}/cancelar`);
   }
 
   /**

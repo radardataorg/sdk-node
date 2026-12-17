@@ -504,3 +504,65 @@ describe("resultado de consulta", () => {
     expect((r.meta as { status: string }).status).toBe("em_andamento");
   });
 });
+
+const LOTE = {
+  id: "a1b2c3d4e5f6g7h8i9j0k1l2", canal: "sms", status: "processando", motivo: null, erro: null, total: 2,
+  contagem: { pendente: 2, processando: 0, aceita: 0, falhou: 0, ignorado: 0, sem_saldo: 0, envio_incerto: 0, limite_destino: 0, limite_diario: 0, cancelado: 0 },
+  intervalo_segundos: null, pausado_em: null, pausa_expira_em: null, retido_ate: null, criado_em: "2026-12-16T10:00:00-03:00", finalizado_em: null, sandbox: false,
+};
+
+describe("lote de mensagens (D-0159)", () => {
+  it("manda a lista com a chave dada e devolve o lote", async () => {
+    const { radar, chamadas } = falso([json({ data: LOTE }, 202)]);
+
+    const lote = await radar.mensagens.enviarLote(["+5511999999999", "+5521988887777"], { texto: "Sua fatura vence amanha", chave: "campanha-12", ritmo: { por_minuto: 5 } });
+
+    expect(chamadas[0]).toMatchObject({ metodo: "POST", url: "https://api.exemplo/api/v2/mensagens/lotes" });
+    expect(chamadas[0]!.corpo).toEqual({ canal: "sms", destinatarios: ["+5511999999999", "+5521988887777"], texto: "Sua fatura vence amanha", ritmo: { por_minuto: 5 } });
+    expect(chamadas[0]!.cabecalhos["Idempotency-Key"]).toBe("campanha-12");
+    expect(lote.status).toBe("processando");
+    expect(lote.contagem.pendente).toBe(2);
+  });
+
+  it("no WhatsApp manda o modelo e os parametros de cada numero, e gera a chave quando nao vem", async () => {
+    const { radar, chamadas } = falso([json({ data: { ...LOTE, canal: "whatsapp" } }, 202)]);
+
+    await radar.mensagens.enviarLote([{ para: "+5511999999999", parametros: ["Ana"] }, "+5521988887777"], {
+      canal: "whatsapp",
+      modelo: { nome: "aviso_fatura", parametros: ["cliente"] },
+    });
+
+    expect(chamadas[0]!.corpo).toEqual({
+      canal: "whatsapp",
+      destinatarios: [{ para: "+5511999999999", parametros: ["Ana"] }, "+5521988887777"],
+      modelo: { idioma: "pt_BR", nome: "aviso_fatura", parametros: ["cliente"] },
+    });
+    expect(chamadas[0]!.cabecalhos["Idempotency-Key"]).toMatch(/.+/);
+  });
+
+  it("repete a criacao com a mesma chave quando a rede falha", async () => {
+    const { radar, chamadas } = falso([() => { throw new TypeError("fetch failed"); }, json({ data: LOTE }, 202)]);
+
+    await radar.mensagens.enviarLote(["+5511999999999"], { texto: "oi", chave: "campanha-13" });
+
+    expect(chamadas).toHaveLength(2);
+    expect(chamadas[1]!.cabecalhos["Idempotency-Key"]).toBe("campanha-13");
+  });
+
+  it("le o lote, os numeros filtrados e cancela", async () => {
+    const { radar, chamadas } = falso([
+      json({ data: LOTE }),
+      json({ data: [{ ordem: 1, para: "(11) *****-9999", status: "sem_saldo", erro: "sem_saldo", mensagem_id: null, processado_em: null }], meta: { pagina: 1, paginas: 1, total: 1 } }),
+      json({ data: { ...LOTE, status: "cancelado" } }),
+      json({ error: { code: "lote_finalizado", message: "Este lote já terminou e não pode ser cancelado." } }, 409),
+    ]);
+
+    expect((await radar.mensagens.lote(LOTE.id)).id).toBe(LOTE.id);
+    const numeros = await radar.mensagens.numerosDoLote(LOTE.id, { status: "sem_saldo" });
+    expect(numeros.data[0]!.status).toBe("sem_saldo");
+    expect(chamadas[1]!.url).toBe(`https://api.exemplo/api/v2/mensagens/lotes/${LOTE.id}/itens?status=sem_saldo&page=1&per_page=100`);
+    expect((await radar.mensagens.cancelarLote(LOTE.id)).status).toBe("cancelado");
+    expect(chamadas[2]).toMatchObject({ metodo: "POST", url: `https://api.exemplo/api/v2/mensagens/lotes/${LOTE.id}/cancelar` });
+    await expect(radar.mensagens.cancelarLote(LOTE.id)).rejects.toMatchObject({ constructor: Conflito, codigo: "lote_finalizado" });
+  });
+});
