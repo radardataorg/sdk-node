@@ -194,6 +194,30 @@ const analise = await radar.analises.criar(
 const estado = await radar.analises.mostrar(String(analise.id));
 ```
 
+### Quanto a análise custa
+
+A análise não tem preço fixo. Ela cobra a soma das consultas que usou, cada uma
+pelo preço que a sua conta paga nela avulsa, mais R$ 0,05 de taxa de uso.
+Consulta reaproveitada, sem consultar de novo, não entra na conta. Mudou o
+preço de uma consulta na sua conta, a próxima análise já sai pelo valor novo.
+
+- **Ao criar**, a análise reserva o teto: todas as consultas que o produto pode
+  fazer, mais a taxa. É o `preco` de cada item em `radar.analises.produtos()`.
+- **Ao fechar** (decidida, expirada ou com erro), cobra só o que usou e devolve
+  o resto ao saldo. No extrato a devolução é um lançamento de origem `ACERTO`
+  ("Devolução da reserva da análise #..."). Se fechar sem entregar nenhuma
+  consulta, devolve tudo, taxa inclusive.
+
+```ts
+const estado = await radar.analises.mostrar(id);
+estado.preco;   // centavos: o reservado enquanto aberta, o valor final depois que fecha
+```
+
+A verificação de identidade que a análise abre tem cobrança própria e não entra
+no `preco` da análise. O contrato não mudou (o campo continua `preco`, inteiro
+em centavos): mudou o que ele significa. No fluxo próprio, `fluxos.validar()`
+devolve o teto das consultas, sem a taxa.
+
 ### Documentos
 
 Produtos que leem documentos recebem o arquivo **antes** da análise. Você envia,
@@ -274,7 +298,7 @@ Quem monta o pipeline por código usa `radar.fluxos`, com um token de escopo
 `fluxos`, separado do de `analises` de propósito:
 
 ```ts
-const { preco } = await radar.fluxos.validar(definicao, "PF");   // não grava nada
+const { preco } = await radar.fluxos.validar(definicao, "PF");   // o teto (todas as consultas), não grava nada
 await radar.fluxos.publicar("meu-kyc", "Meu KYC", "PF", definicao); // mesma definição não cria versão nova
 await radar.analises.criar("meu-kyc", { cpf: "12345678909" });
 ```
