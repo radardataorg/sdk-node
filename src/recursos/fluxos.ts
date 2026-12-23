@@ -31,8 +31,9 @@ export class Fluxos {
   }
 
   /**
-   * Confere a definicao e devolve o preco, sem gravar nada. `preco` e a soma de todas as
-   * consultas do fluxo, o teto, sem a taxa de uso do Motor.
+   * Confere a definicao e devolve o preco, sem gravar nada. `preco` e o teto da analise: a
+   * soma de todas as consultas do fluxo mais a taxa de uso do Motor, que vem tambem separada
+   * em `taxa_motor`.
    */
   async validar(definicao: Record<string, unknown>, alvo?: "PF" | "PJ" | "VEICULO"): Promise<Record<string, unknown>> {
     return this.t.pedir("POST", "analises/fluxos/validar", { corpo: alvo ? { definicao, alvo } : { definicao } });

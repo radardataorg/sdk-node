@@ -216,7 +216,7 @@ estado.preco;   // centavos: o reservado enquanto aberta, o valor final depois q
 A verificação de identidade que a análise abre tem cobrança própria e não entra
 no `preco` da análise. O contrato não mudou (o campo continua `preco`, inteiro
 em centavos): mudou o que ele significa. No fluxo próprio, `fluxos.validar()`
-devolve o teto das consultas, sem a taxa.
+devolve o mesmo teto, com a taxa, e a taxa também separada em `taxa_motor`.
 
 ### Documentos
 
