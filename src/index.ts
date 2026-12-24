@@ -5,6 +5,7 @@ import { Cep } from "./recursos/cep.js";
 import { Certificados } from "./recursos/certificados.js";
 import { Consultas } from "./recursos/consultas.js";
 import { Fluxos } from "./recursos/fluxos.js";
+import { Links } from "./recursos/links.js";
 import { Mensagens } from "./recursos/mensagens.js";
 import { Documentos } from "./recursos/documentos.js";
 import { Eventos } from "./recursos/eventos.js";
@@ -56,6 +57,9 @@ export class RadarData {
   /** SMS e WhatsApp no mesmo metodo (`canal`), com os modelos do WhatsApp. Escopo `mensagens`; escrever modelo pede `modelos`. */
   readonly mensagens: Mensagens;
 
+  /** Link curto avulso no encurt.cc, cobrado por link. Escopo `mensagens` e o servico de links curtos liberado na conta. */
+  readonly links: Links;
+
   readonly monitoramentosJudiciais: MonitoramentosJudiciais;
 
   /** Certificado digital da empresa, para os autos do processo. Escopo `certificados`, so do ADMIN. */
@@ -78,6 +82,7 @@ export class RadarData {
     this.operacoes = new Operacoes(t);
     this.fluxos = new Fluxos(t);
     this.mensagens = new Mensagens(t);
+    this.links = new Links(t);
     this.monitoramentosJudiciais = new MonitoramentosJudiciais(t);
     this.certificados = new Certificados(t);
     this.webhooks = new Webhooks(t);
@@ -110,6 +115,7 @@ export { Consultas } from "./recursos/consultas.js";
 export { Documentos, TIPOS_DE_DOCUMENTO, type TipoDeDocumento } from "./recursos/documentos.js";
 export { Eventos } from "./recursos/eventos.js";
 export { Fluxos } from "./recursos/fluxos.js";
+export { type LinkCriado, type LinkCurto, Links } from "./recursos/links.js";
 export { type NovaOperacao, Operacoes } from "./recursos/operacoes.js";
 export {
   type ArquivoDeModelo,

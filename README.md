@@ -660,6 +660,42 @@ await radar.mensagens.enviar(recebida.de, "Conferi o seu pedido: sai amanhã.", 
 - Eventos: `mensagem.recebida`, `mensagem.entregue` (só Messenger), `mensagem.lida`,
   `mensagem.falhou` e `canal.suspenso`.
 
+### Links curtos
+
+Com os links curtos ligados na conta, os endereços das mensagens já saem como
+`https://encurt.cc/...` sozinhos. Para encurtar um endereço **fora** de uma
+mensagem (num e-mail, num QR code, no seu próprio SMS), peça o link avulso:
+
+```ts
+const r = await radar.links.encurtar("https://loja.exemplo.com.br/pedido/48213/rastreio", {
+  chave: "pedido-48213-rastreio", // repetir com a mesma chave devolve o mesmo link
+});
+
+r.link.url_curta;        // "https://encurt.cc/Hk3m9QaZ2p"
+r.link.id;               // o id do link, o mesmo do painel
+r.meta.preco_milesimos;  // 20: R$ 0,02 por link
+r.meta.saldo;            // em centavos
+
+// Com prazo: depois dele o link para de redirecionar.
+await radar.links.encurtar(url, { expiraEm: new Date(Date.now() + 30 * 86_400_000) });
+```
+
+- Escopo `mensagens` (não vem ligado por padrão) e o serviço de links curtos
+  liberado na conta: sem ele, `NaoEncontrado` com `codigo` = `servico_indisponivel`.
+  Fale com o comercial.
+- **Cobra por link criado** (R$ 0,02 de tabela). O mesmo endereço pedido de novo
+  gera outro link e cobra de novo; a mesma chave com o mesmo pedido devolve o
+  mesmo link, sem cobrar. A mesma chave com outro endereço: `Conflito`
+  (`idempotency_conflito`).
+- Endereço que não pode ser encurtado (sem `http://` ou `https://`, IP, rede
+  interna, usuário no endereço, domínio com acento ou punycode, o próprio
+  `encurt.cc`): `EntradaInvalida` com `codigo` = `url_invalida`, sem cobrar.
+  Prazo no passado ou fora do ISO 8601: `expira_em_invalida`.
+- Sem saldo: `SaldoInsuficiente` (`sem_saldo`).
+- Com token de teste, o link é criado sem cobrar e abre uma página de teste, sem
+  redirecionar.
+- Os cliques aparecem no painel, em **Mensagens > Links**.
+
 ## Eventos
 
 O seu sistema conta o que aconteceu e a configuração do lado da RadarData
@@ -779,7 +815,7 @@ grupo de webhooks tem teto próprio. Ao passar do teto vem `MuitasTentativas`
 ## Repetição automática, e por que ela não é global
 
 O SDK repete em 429 e 5xx **somente** nas chamadas em que manda
-`Idempotency-Key`: consultas, análises, mensagens, eventos e operações. A mesma
+`Idempotency-Key`: consultas, análises, mensagens, links curtos, eventos e operações. A mesma
 chave faz a API devolver a resposta anterior em vez de cobrar de novo. Não
 repete o que a mesma chave devolveria igual (`limite_destino`, `limite_diario`,
 `teto_excedido`, `envio_incerto`, `envio_recusado`), e todo erro traz a chave
